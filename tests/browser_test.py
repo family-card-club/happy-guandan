@@ -2,7 +2,7 @@
 No browser policies are changed. Fake microphones generate test audio only.
 No STUN/TURN or public network is used; a temporary localhost static server serves assets.
 """
-import os, time, re
+import os, time, re, traceback
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
@@ -14,20 +14,27 @@ Thread(target=server.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{server.server_port}/'
 # Instrumentation belongs only to the test harness, never to the published game.
 INIT="""(() => {
- window.testPCs=[]; window.testChannels=[]; window.testTracks=[];
+ window.testPCs=[]; window.testChannels=[]; window.testTracks=[]; window.testAudioEvents=[]; window.testContexts=[];
+ const record=(stage,error)=>testAudioEvents.push({stage,name:error?.name||null,message:String(error?.message||"").slice(0,240)});
+ const AC=window.AudioContext;
+ window.AudioContext=class extends AC { constructor(...args){super(...args);testContexts.push(this);} };
+ const resume=AC.prototype.resume;
+ AC.prototype.resume=async function(...args){try{await resume.apply(this,args);record("audio-resume-ok");}catch(e){record("audio-resume-failed",e);throw e;}};
+ const replace=RTCRtpSender.prototype.replaceTrack;
+ RTCRtpSender.prototype.replaceTrack=async function(...args){try{const r=await replace.apply(this,args);record("replace-track-ok");return r;}catch(e){record("replace-track-failed",e);throw e;}};
  const Native=window.RTCPeerConnection;
  window.RTCPeerConnection=class extends Native {
    constructor(...args){super(...args);testPCs.push(this);this.addEventListener('datachannel',e=>testChannels.push(e.channel));}
    createDataChannel(...args){const c=super.createDataChannel(...args);testChannels.push(c);return c;}
  };
  const gum=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
- navigator.mediaDevices.getUserMedia=async (...args)=>{const s=await gum(...args);testTracks.push(...s.getTracks());return s;};
+ navigator.mediaDevices.getUserMedia=async (...args)=>{record("capture-requested");try{const s=await gum(...args);testTracks.push(...s.getTracks());record("capture-ok");return s;}catch(e){record("capture-failed",e);throw e;}};
 })();"""
 errors=[]
 def open_player(browser,name):
-    ctx=browser.new_context(permissions=['microphone']);ctx.add_init_script(INIT)
+    ctx=browser.new_context();ctx.grant_permissions(['microphone'],origin=url);ctx.add_init_script(INIT)
     page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
-    page.goto(url,wait_until='load');page.locator('#lang').click();page.locator('#stun').uncheck();page.locator('#name').fill(name)
+    page.goto(url,wait_until='load');page.locator('#lang').click();page.locator('#entryCode').fill('638204');page.locator('#enter').click();page.locator('#stun').uncheck();page.locator('#name').fill(name)
     return ctx,page
 
 def wait_for_probe(page, expression, description, timeout=30000):
@@ -83,13 +90,36 @@ def run_room(browser,mode,guest_count,voice):
         for p in pages:assert p.evaluate('() => testTracks.length')==0
         if not voice:
             for p in pages:assert p.evaluate('() => testPCs.every(pc=>pc.getTransceivers().length===0)')
-        else:
-            for p in pages:
-                p.locator('#audio').click();p.locator('#mic').click();expect(p.locator('#mic')).to_contain_text('Turn off')
-            for p in pages:
+        print(f'PASS: {mode}, {len(pages)} real browser contexts admitted; voice={voice}',flush=True)
+        if voice:
+            for i,p in enumerate(pages):
+                who='Host' if i==0 else f'Guest {i}'
+                try:
+                    p.locator('#audio').click()
+                    expect(p.locator('#status')).to_have_text('Incoming audio enabled.',timeout=10000)
+                    p.locator('#mic').click()
+                    expect(p.locator('#mic')).to_contain_text('Turn off',timeout=15000)
+                    assert p.evaluate("() => testTracks.some(t=>t.kind==='audio'&&t.readyState==='live')"), 'No live captured track'
+                    print(f'PASS: {who} microphone activated',flush=True)
+                except Exception:
+                    print(f'AUDIO FAILURE: {who}; status={p.locator("#status").inner_text()!r}',flush=True)
+                    print('Audio diagnostic:',p.evaluate("""async ()=>({secureContext:isSecureContext,permission:await navigator.permissions.query({name:'microphone'}).then(x=>x.state).catch(e=>e.name),events:testAudioEvents,contexts:testContexts.map(c=>c.state),tracks:testTracks.map(t=>({kind:t.kind,state:t.readyState})),connections:testPCs.map(pc=>({state:pc.connectionState,transceivers:pc.getTransceivers().map(t=>({direction:t.currentDirection,senderTrack:t.sender.track?.kind||null,receiverTrack:t.receiver.track?.kind||null}))}))})"""),flush=True)
+                    print('Page errors:',errors,flush=True)
+                    raise
+            for i,p in enumerate(pages):
+                print(f'Checking audio packet flow for participant {i}',flush=True)
                 wait_for_probe(p,"""async ()=>{const results=await Promise.all(testPCs.map(async pc=>{const s=[...(await pc.getStats()).values()];return s.some(x=>x.type==='inbound-rtp'&&x.kind==='audio'&&x.packetsReceived>0)&&s.some(x=>x.type==='outbound-rtp'&&x.kind==='audio'&&x.packetsSent>0)}));return results.every(Boolean)}""", "bidirectional audio packet flow", timeout=30000)
         host.locator('#start').click()
         for p in pages:expect(p.locator('#hand .playing')).to_have_count(27,timeout=20000)
+        # Verify keyboard card ordering without changing game state; drag is manually tested.
+        hand=host.locator('#hand .playing');before=hand.evaluate_all('(els)=>els.map(e=>e.dataset.cardId)')
+        hand.first.focus();hand.first.press('ArrowRight')
+        after=hand.evaluate_all('(els)=>els.map(e=>e.dataset.cardId)')
+        assert after[:2]==before[:2][::-1], 'Keyboard card order did not update'
+        assert sorted(after)==sorted(before), 'Reordering changed card ownership'
+        expect(host.locator('#score .teamScore')).to_have_count(3 if mode=='three' else 2)
+        expect(host.locator('#score .teamNames').first).to_contain_text('Host')
+
         # First real human turn: do not assume the randomized opening seat.
         deadline=time.monotonic()+25;played=False
         while time.monotonic()<deadline and not played:
@@ -113,12 +143,20 @@ def run_room(browser,mode,guest_count,voice):
 
 try:
     with sync_playwright() as p:
-        options={'chromium_sandbox':True,'args':['--use-fake-device-for-media-stream']}
-        if os.environ.get('CHROMIUM_EXECUTABLE'):options['executable_path']=os.environ['CHROMIUM_EXECUTABLE']
+        # Full Chromium in headless mode, not the smaller headless-shell executable.
+        # The sandbox and page CSP remain enabled. Only a synthetic device is used.
+        options={'chromium_sandbox':True,'channel':'chromium','args':['--use-fake-device-for-media-stream']}
+        if os.environ.get('CHROMIUM_EXECUTABLE'):
+            options.pop('channel');options['executable_path']=os.environ['CHROMIUM_EXECUTABLE']
         browser=p.chromium.launch(**options)
-        run_room(browser,'four',2,True)
-        run_room(browser,'six',5,False)
-        run_room(browser,'three',1,False)
-        assert not errors,errors
+        failures=[]
+        for mode,count,voice in [('four',2,False),('six',5,False),('three',1,False),('four',2,True)]:
+            try:
+                run_room(browser,mode,count,voice)
+            except Exception as exc:
+                failures.append(f'{mode}, voice={voice}: {type(exc).__name__}: {exc}')
+                print(f'FAIL: {mode}, voice={voice}',flush=True)
+                traceback.print_exc()
         browser.close()
+        assert not failures and not errors, {'failed_scenarios':failures,'page_errors':errors}
 finally:server.shutdown()
