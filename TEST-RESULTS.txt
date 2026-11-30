@@ -1,0 +1,131 @@
+
+> happy-guandan-p2p@0.4.0 test
+> node tests/engine.test.mjs && node --test tests/security.test.mjs && node --experimental-vm-modules --test tests/app.test.mjs
+
+PASS cryptographically shuffled unique decks
+PASS card patterns and bombs
+PASS bomb ordering
+PASS authoritative host rejects out-of-turn, duplicate, stolen, stale and pass-as-lead
+PASS private hand projection and strict wire validation
+PASS invitation validation: expiry, wrong type, video rejection, token and schema
+  turns: 99 finish: 0,3,2,1
+PASS full automated deal: four
+  turns: 190 finish: 5,1,4,2,0,3
+PASS full automated deal: six
+  turns: 173 finish: 2,0,1,4,5,3
+PASS full automated deal: three
+9 tests passed
+TAP version 13
+# Subtest: SDP structural rejects unsupported media, codecs, transport, relay and resource overflow
+ok 1 - SDP structural rejects unsupported media, codecs, transport, relay and resource overflow
+  ---
+  duration_ms: 1.546882
+  type: 'test'
+  ...
+# Subtest: invitation exact envelope, wrong direction, expiration, malformed base64 and size
+ok 2 - invitation exact envelope, wrong direction, expiration, malformed base64 and size
+  ---
+  duration_ms: 3.676176
+  type: 'test'
+  ...
+# Subtest: strict guest and host schemas reject nested extra properties and malformed fields
+ok 3 - strict guest and host schemas reject nested extra properties and malformed fields
+  ---
+  duration_ms: 1.589676
+  type: 'test'
+  ...
+# Subtest: bounded protocol fuzz corpus never throws or accepts junk
+ok 4 - bounded protocol fuzz corpus never throws or accepts junk
+  ---
+  duration_ms: 81.950387
+  type: 'test'
+  ...
+# Subtest: flood and handler error fail closed, backpressure blocks send
+ok 5 - flood and handler error fail closed, backpressure blocks send
+  ---
+  duration_ms: 1.163546
+  type: 'test'
+  ...
+# Subtest: mic permission arriving after leave stops all captured tracks
+ok 6 - mic permission arriving after leave stops all captured tracks
+  ---
+  duration_ms: 0.655103
+  type: 'test'
+  ...
+# Subtest: four-player double down, active level and match win
+ok 7 - four-player double down, active level and match win
+  ---
+  duration_ms: 1.896836
+  type: 'test'
+  ...
+# Subtest: three failed A attempts reset and do not pass A with last-place teammate
+ok 8 - three failed A attempts reset and do not pass A with last-place teammate
+  ---
+  duration_ms: 0.482734
+  type: 'test'
+  ...
+# Subtest: tribute conservation and resistance for single/double down
+ok 9 - tribute conservation and resistance for single/double down
+  ---
+  duration_ms: 42.993542
+  type: 'test'
+  ...
+# Subtest: 12 consecutive deals in four, all public projections and card accounting
+ok 10 - 12 consecutive deals in four, all public projections and card accounting
+  ---
+  duration_ms: 186.629731
+  type: 'test'
+  ...
+# Subtest: 12 consecutive deals in six, all public projections and card accounting
+ok 11 - 12 consecutive deals in six, all public projections and card accounting
+  ---
+  duration_ms: 241.418372
+  type: 'test'
+  ...
+# Subtest: 12 consecutive deals in three, all public projections and card accounting
+ok 12 - 12 consecutive deals in three, all public projections and card accounting
+  ---
+  duration_ms: 217.809717
+  type: 'test'
+  ...
+# Subtest: host audio routing is mix-minus; mute is local; removing a peer stops its output
+ok 13 - host audio routing is mix-minus; mute is local; removing a peer stops its output
+  ---
+  duration_ms: 0.800331
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 846.058008
+TAP version 13
+# (node:2981) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: simulated real app modules: six seats, one connection per guest, moves, hostile command, session teardown
+ok 1 - simulated real app modules: six seats, one connection per guest, moves, hostile command, session teardown
+  ---
+  duration_ms: 68.745278
+  type: 'test'
+  ...
+# Subtest: simulated app rejects mismatched token before remote SDP, cancels and rejects reused response
+ok 2 - simulated app rejects mismatched token before remote SDP, cancels and rejects reused response
+  ---
+  duration_ms: 22.06569
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 143.550795
+
+PASS: static assets, unique IDs, referenced controls, no inline event handlers, no obvious dynamic-code/unsafe HTML sinks (additional static check).

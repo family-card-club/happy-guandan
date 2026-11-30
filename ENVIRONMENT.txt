@@ -1,0 +1,4 @@
+Chromium 144.0.7559.96 built on Debian GNU/Linux 13 (trixie)
+v22.16.0
+Python 3.13.5
+{'URLBlocklist': ['*'], 'AudioCaptureAllowed': False, 'WebRtcIPHandling': 'disable_non_proxied_udp'}

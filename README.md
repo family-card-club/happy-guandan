@@ -1,2 +1,41 @@
-# happy-guandan
-Happy Guandan — Private family card games
+# 欢乐掼蛋 · Happy Guandan Club v0.4
+
+Dependency-free static family card game. One host browser is the authoritative game engine and optional audio mixer. No dedicated backend, database, accounts, paid services, automatic signaling service or TURN relay. GitHub Pages is public; joining a specific room requires a one-use invitation and host acceptance. This is a security-reviewed development preview, not an independently audited production release.
+
+## Publish on GitHub Pages
+
+1. Create a free public GitHub repository, ideally under a dedicated GitHub account/origin. Do not publish personal data, credentials or invitation codes. Enable MFA on the GitHub account.
+2. Extract the ZIP and upload the contents of `guandan-p2p-v04/` to the repository root, including the hidden `.nojekyll` file. For the optional browser test workflow, also include `.github/workflows/verify.yml`, `package.json`, and `tests/`. Only `index.html`, `style.css`, `app.js`, `engine.js`, `network.js`, `voice.js` and `.nojekyll` are required at runtime.
+3. In the repository, choose Settings > Pages > Deploy from a branch > main > / (root). Use the resulting HTTPS address, normally `https://USERNAME.github.io/REPOSITORY/`. Share that address with family. No billing credentials or external API keys are necessary for the game. No actual publication has been performed from this environment.
+4. Open the game in a current, updated browser, preferably Chrome. Do not turn off sandboxing, security updates, site isolation or firewall protections. For the stronger host security objective, use a separate device or isolated VM (see SECURITY.md).
+
+## Play
+
+- Everyone opens the same published version, in an ordinary browser rather than an embedded WeChat webview if it lacks WebRTC. Choose Chinese/English and a nickname.
+- Host chooses four-player (2v2), six-player (3v3) or six-player (2v2v2). Free STUN is on by default; disable it only for a suitable local/direct network test. Voice transport is **off by default**: enable the optional voice-room checkbox before creating a room. Voice requires modern Opus-capable WebRTC support.
+- Host generates a unique GD2 invitation for each guest. Send it in a trusted private WeChat conversation. The recipient pastes it and explicitly confirms the trusted source, then sends the resulting GD2 response back in that private chat. Host verifies the sender, pastes the response, and explicitly accepts. The invitation is short-lived (15 minutes), single-use, and includes sensitive network information; never post codes publicly. Only one outstanding invitation at a time. v0.3 GD1 invitations are intentionally incompatible.
+- Host starts the game when ready. Empty seats are Bots; a disconnected or removed guest is replaced with a Bot. Host controls the game, no separate administrator password or family password. Public application files can be copied or used independently, but no public room listing exists.
+- Voice rooms: host must click Enable incoming voice (or Turn on microphone) to activate the local audio mixer. Each participant must explicitly enable their microphone. The mix excludes the recipient's own microphone. Local speaker mute does not stop the microphone or prevent forwarding other people. Close the room to terminate connections/capture. No recording feature; peers can record independently.
+- Keep the host tab active throughout play. There is no host migration or persisted private game state. If a guest drops during a game, their Bot finishes the deal; starting a new room and exchanging fresh codes is needed for a replacement/rejoin. No direct connection guarantee. Try another trusted host or ordinary home network if a connection fails. Do not disable your firewall or open router ports.
+
+## Rules and game choices
+
+Two decks for four players; three for six; 27 cards per player. Alternating team seats. Singles, pairs, triples, full houses, five-card straights and straight flushes, three consecutive pairs, two consecutive triples, rank bombs, all-joker bombs, wild heart level cards (not jokers), and teammate lead. Bots and hints use bounded heuristics and are not perfect. Ambiguous wildcard plays choose the weakest legal interpretation, without a manual declaration UI.
+
+Four-seat household baseline: random opening player; 3/2/1 advancement based on head finisher and teammate; double-down ends the deal immediately (two losing seats are listed in seat order, not two distinct observed finishing times); subsequent level belongs to the previous winning team; automatic tribute, return tribute and resistance when the eligible donor(s) have both big jokers. Tribute is the strongest eligible card excluding wild heart level cards; returns prefer the lowest non-level card at or below 10 (fallback to lowest card if none); ties use deterministic seat order. This is an explicit convenience choice rather than a player-controlled tribute phase. Successful play-A requires the winning teammate not finish last; three unsuccessful attempts reset the active team's level to 2. Next match resets levels and still increments turn identifiers to prevent replay across deals. Regional rules vary; no claim of official tournament certification.
+
+Six-seat house rules: first finisher's team wins, advancement is `max(1,min(3,6-last team member's finishing position+1))`; no tribute; winning at A requires all winning teammates to avoid last place, with the same three-attempt reset. Six-player variants are not asserted to follow a standardized rulebook.
+
+UI: original CSS art and emoji avatars, bilingual controls, card selection and sorting, hints, team/score display, and tribute notices. Some technical error messages are English. Voice activity indicators, animated bomb effects, richer Bot strategy, persistent recovery and mobile layout validation are still outstanding.
+
+## Verification
+
+Run `npm test` using Node 22+; no npm install or runtime dependencies required. Current recorded result: 24 test groups passed (9 engine tests + 13 security/logic tests + 2 simulated app integration tests). Tests include 36 additional consecutive deals, 5,000 deterministic malformed protocol inputs, microphone lifetime, mix-minus graph, and six isolated JavaScript execution contexts with mock DOM and peer transport. These simulations are not a real browser or native WebRTC stack.
+
+Real-browser test: Python with Playwright and an installed Chromium; `python tests/browser_test.py` (or specify `CHROMIUM_EXECUTABLE`). It serves static assets on localhost for testing only, disables external STUN in the UI, uses fake microphones, and requires a normal sandbox-capable browser. It tests real offers/answers, 6-player star topology, audio packet statistics, malformed commands, Bot replacement, and cleanup. The provided optional GitHub Actions workflow runs this suite on manual invocation: repository Actions > Verify Guandan (optional browser tests) > Run workflow. Standard public-repository hosted runners ordinarily have free usage under GitHub's applicable policies; this is optional and requires no deployment backend. The workflow has read-only repo permissions. It is test infrastructure, never part of gameplay. The workflow is authored but has not been executed remotely by us. Test-only Python dependencies are not served as application scripts.
+
+Local native Chromium testing is blocked. Prior loopback navigation produced `ERR_BLOCKED_BY_ADMINISTRATOR`; managed policies block URLs, audio capture and direct UDP. A new launch keeping the sandbox enabled failed at launch in the container. No administrator policies were changed. See TEST-RESULTS.txt, BROWSER-RESULTS.txt, ENVIRONMENT.txt and AUDIT.md. No browser UI, cross-border/STUN connectivity, microphone packet flow, or mobile compatibility has been independently verified yet.
+
+## Security
+
+See SECURITY.md and AUDIT.md. The code is public, not the game room. No user-entered source is executed and there are no runtime libraries, installers or browser extensions. Game messages use exact bounded schemas; host authority and admission are isolated from native WebRTC handling. Native browser vulnerabilities, zero-days, sandbox escapes, network denial of service, and compromised hosting still remain outside the app's control. Use an isolated host device or VM for higher assurance. Do not treat the source review as proof of a quantified very-low compromise probability.
