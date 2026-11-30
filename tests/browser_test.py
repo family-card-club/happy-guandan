@@ -2,7 +2,7 @@
 No browser policies are changed. Fake microphones generate test audio only.
 No STUN/TURN or public network is used; a temporary localhost static server serves assets.
 """
-import os, time, json
+import os, time, re
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from pathlib import Path
@@ -30,12 +30,35 @@ def open_player(browser,name):
     page.goto(url,wait_until='load');page.locator('#lang').click();page.locator('#stun').uncheck();page.locator('#name').fill(name)
     return ctx,page
 
+def wait_for_probe(page, expression, description, timeout=30000):
+    # Use separate DevTools evaluations of a fixed, test-owned function.
+    # Do not use wait_for_function: its polling implementation can invoke eval
+    # in the page, which the production Content Security Policy prohibits.
+    deadline=time.monotonic()+timeout/1000
+    while True:
+        if page.evaluate(expression):
+            return
+        if time.monotonic()>=deadline:
+            raise AssertionError(f'Timed out waiting for {description}')
+        page.wait_for_timeout(100)
+
+def wait_for_code(page, selector, description):
+    try:
+        expect(page.locator(selector)).to_have_value(re.compile(r'^GD2\.'),timeout=25000)
+    except AssertionError:
+        print(f'{description}: status={page.locator("#status").inner_text()!r}; page errors={errors}',flush=True)
+        raise
+
 def attach(host,guest):
-    host.locator('#invite').click();host.wait_for_function("document.querySelector('#inviteOut').value.startsWith('GD2.')",timeout=25000)
+    host.locator('#invite').click();wait_for_code(host,'#inviteOut','Host invitation generation')
     offer=host.locator('#inviteOut').input_value();guest.locator('#inviteIn').fill(offer);guest.locator('#join').click()
-    guest.wait_for_function("document.querySelector('#answerOut').value.startsWith('GD2.')",timeout=25000)
+    wait_for_code(guest,'#answerOut','Guest response generation')
     answer=guest.locator('#answerOut').input_value();host.locator('#answerIn').fill(answer);host.locator('#accept').click()
-    guest.wait_for_function("document.querySelector('#status').textContent.includes('Joined')",timeout=35000)
+    try:
+        expect(guest.locator('#status')).to_contain_text('Joined',timeout=35000)
+    except AssertionError:
+        print(f'Admission: host={host.locator("#status").inner_text()!r}; guest={guest.locator("#status").inner_text()!r}; page errors={errors}',flush=True)
+        raise
     expect(host.locator('#inviteOut')).to_have_value('');expect(guest.locator('#answerOut')).to_have_value('')
     return offer,answer
 
@@ -55,16 +78,16 @@ def run_room(browser,mode,guest_count,voice):
         guests=[]
         for i in range(guest_count):
             ctx,g=open_player(browser,f'Guest {i+1}');contexts.append(ctx);guests.append(g);attach(host,g)
-        pages=[host,*guests];assert host.evaluate('testPCs.length')==guest_count
-        assert all(g.evaluate('testPCs.length')==1 for g in guests)
-        for p in pages:assert p.evaluate('testTracks.length')==0
+        pages=[host,*guests];assert host.evaluate('() => testPCs.length')==guest_count
+        assert all(g.evaluate('() => testPCs.length')==1 for g in guests)
+        for p in pages:assert p.evaluate('() => testTracks.length')==0
         if not voice:
-            for p in pages:assert p.evaluate('testPCs.every(pc=>pc.getTransceivers().length===0)')
+            for p in pages:assert p.evaluate('() => testPCs.every(pc=>pc.getTransceivers().length===0)')
         else:
             for p in pages:
                 p.locator('#audio').click();p.locator('#mic').click();expect(p.locator('#mic')).to_contain_text('Turn off')
             for p in pages:
-                p.wait_for_function("""async ()=>{const results=await Promise.all(testPCs.map(async pc=>{const s=[...(await pc.getStats()).values()];return s.some(x=>x.type==='inbound-rtp'&&x.kind==='audio'&&x.packetsReceived>0)&&s.some(x=>x.type==='outbound-rtp'&&x.kind==='audio'&&x.packetsSent>0)}));return results.every(Boolean)}""",timeout=30000)
+                wait_for_probe(p,"""async ()=>{const results=await Promise.all(testPCs.map(async pc=>{const s=[...(await pc.getStats()).values()];return s.some(x=>x.type==='inbound-rtp'&&x.kind==='audio'&&x.packetsReceived>0)&&s.some(x=>x.type==='outbound-rtp'&&x.kind==='audio'&&x.packetsSent>0)}));return results.every(Boolean)}""", "bidirectional audio packet flow", timeout=30000)
         host.locator('#start').click()
         for p in pages:expect(p.locator('#hand .playing')).to_have_count(27,timeout=20000)
         # First real human turn: do not assume the randomized opening seat.
@@ -75,14 +98,14 @@ def run_room(browser,mode,guest_count,voice):
             if not played:host.wait_for_timeout(100)
         assert played
         # Use the actual negotiated data channel to send an invalid command.
-        victim=guests[-1];victim.evaluate("testChannels[0].send(JSON.stringify({type:'move',ids:[0],turnId:1,seat:0}))")
+        victim=guests[-1];victim.evaluate("() => testChannels[0].send(JSON.stringify({type:'move',ids:[0],turnId:1,seat:0}))")
         expect(victim.locator('#home')).to_be_visible(timeout=15000)
         expect(host.locator('#seats')).to_contain_text(f'Bot {guest_count+1}',timeout=15000)
         if voice:
-            victim.wait_for_function("testTracks.every(t=>t.readyState==='ended')")
+            wait_for_probe(victim,"() => testTracks.every(t=>t.readyState==='ended')","removed guest microphone cleanup")
         host.screenshot(path=str(root / 'tests' / f'preview-{mode}-{voice}.png'),full_page=True)
         host.locator('#leave').click();expect(host.locator('#home')).to_be_visible()
-        host.wait_for_function("testPCs.every(pc=>pc.connectionState==='closed')&&testTracks.every(t=>t.readyState==='ended')")
+        wait_for_probe(host,"() => testPCs.every(pc=>pc.connectionState==='closed')&&testTracks.every(t=>t.readyState==='ended')","host connection and microphone cleanup")
         for g in guests[:-1]:expect(g.locator('#home')).to_be_visible(timeout=15000)
         print(f'PASS: {mode}, {guest_count+1} real browser contexts, voice={voice}; offer/answer, cards, invalid command disconnect, teardown')
     finally:
