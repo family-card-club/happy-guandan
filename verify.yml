@@ -1,0 +1,22 @@
+name: Verify Guandan (optional browser tests)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Engine, protocol and security regression tests
+        run: |
+          node --version
+          npm test
+      - name: Install isolated test-only browser dependencies
+        run: |
+          python3 -m venv /tmp/guandan-test
+          /tmp/guandan-test/bin/pip install playwright==1.58.0
+          /tmp/guandan-test/bin/playwright install --with-deps chromium
+      - name: Real Chromium WebRTC test (local, fake microphones)
+        run: /tmp/guandan-test/bin/python tests/browser_test.py
