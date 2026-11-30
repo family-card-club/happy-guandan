@@ -57,7 +57,9 @@ def wait_for_code(page, selector, description):
         raise
 
 def attach(host,guest):
-    host.locator('#invite').click();wait_for_code(host,'#inviteOut','Host invitation generation')
+    
+    if host.locator('#manualHost').get_attribute('open') is None: host.locator('#manualHost > summary').click()
+    guest.locator('details.join > summary').click();host.locator('#invite').click();wait_for_code(host,'#inviteOut','Host invitation generation')
     offer=host.locator('#inviteOut').input_value();guest.locator('#inviteIn').fill(offer);guest.locator('#join').click()
     wait_for_code(guest,'#answerOut','Guest response generation')
     answer=guest.locator('#answerOut').input_value();host.locator('#answerIn').fill(answer);host.locator('#accept').click()
@@ -111,12 +113,20 @@ def run_room(browser,mode,guest_count,voice):
                 wait_for_probe(p,"""async ()=>{const results=await Promise.all(testPCs.map(async pc=>{const s=[...(await pc.getStats()).values()];return s.some(x=>x.type==='inbound-rtp'&&x.kind==='audio'&&x.packetsReceived>0)&&s.some(x=>x.type==='outbound-rtp'&&x.kind==='audio'&&x.packetsSent>0)}));return results.every(Boolean)}""", "bidirectional audio packet flow", timeout=30000)
         host.locator('#start').click()
         for p in pages:expect(p.locator('#hand .playing')).to_have_count(27,timeout=20000)
-        # Verify keyboard card ordering without changing game state; drag is manually tested.
+        # Verify keyboard ordering and native mouse drag across rows without changing ownership.
         hand=host.locator('#hand .playing');before=hand.evaluate_all('(els)=>els.map(e=>e.dataset.cardId)')
         hand.first.focus();hand.first.press('ArrowRight')
         after=hand.evaluate_all('(els)=>els.map(e=>e.dataset.cardId)')
         assert after[:2]==before[:2][::-1], 'Keyboard card order did not update'
         assert sorted(after)==sorted(before), 'Reordering changed card ownership'
+        rail=host.locator('#hand');rail.scroll_into_view_if_needed();host.wait_for_timeout(100)
+        first=hand.first;cardid=first.get_attribute('data-card-id');box=first.bounding_box();r=rail.bounding_box()
+        host.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+        host.mouse.down();host.mouse.move(r['x']+min(150,r['width']/2),r['y']+r['height']/2,steps=12);host.mouse.up()
+        expect(rail.locator(f'[data-card-id="{cardid}"]')).to_have_css('grid-row-start','2')
+        assert sorted(hand.evaluate_all('(els)=>els.map(e=>e.dataset.cardId)'))==sorted(before)
+        host.locator('#gameDifficulty').select_option('hard')
+        expect(host.locator('#gameDifficulty')).to_have_value('hard')
         expect(host.locator('#score .teamScore')).to_have_count(3 if mode=='three' else 2)
         expect(host.locator('#score .teamNames').first).to_contain_text('Host')
 
