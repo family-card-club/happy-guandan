@@ -20,3 +20,8 @@ main{max-width:1280px;padding:16px 24px 20px}h1{color:#fff1a5;text-shadow:0 3px 
 .playing.dragGhost{position:fixed;z-index:1000;pointer-events:none!important;opacity:1!important;margin:0;transform:none!important;transition:none!important;max-width:none;min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:5px 3px;background:#fffdf5;color:#26354b;box-shadow:0 12px 24px #07162b99;outline:2px solid #ffe260;}
 .playing.dragGhost.red{color:#c82f2b}.playing.dragGhost .rank{font-weight:900;font-size:clamp(14px,2vw,25px);line-height:1}.playing.dragGhost .suit{font-size:clamp(17px,3vw,34px);align-self:center}.playing.dragGhost.wild{background:#fff1b9}
 @media(max-width:680px){#hand .playing{flex:0 0 42px;min-width:42px;height:76px}#hand{min-height:120px}}
+
+/* Three independently arranged rows; empty rows stay available as drop targets. */
+#hand{display:grid;grid-template-rows:repeat(3,clamp(78px,9vw,112px));grid-auto-columns:clamp(38px,4vw,57px);grid-auto-flow:column;align-items:center;justify-content:start;gap:5px 3px;padding:10px 6px;min-height:0;overflow-x:auto;overflow-y:hidden;background:repeating-linear-gradient(to bottom,#ffffff09 0,#ffffff09 calc(33.33% - 2px),#ffffff36 calc(33.33% - 2px),#ffffff36 33.33%);}
+#hand .playing{width:100%;max-width:none;min-width:0;height:clamp(66px,8vw,98px);margin:0;}
+#gameDifficultyBox{margin-bottom:9px;display:flex;align-items:center;gap:12px}#gameDifficultyBox[hidden]{display:none}

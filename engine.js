@@ -36,7 +36,7 @@ export function applyTribute(g,previous){
   donor.hand=donor.hand.filter(id=>id!==give);recipient.hand=recipient.hand.filter(id=>id!==back);donor.hand.push(back);recipient.hand.push(give);g.tribute.push({from,to,give,back});}
  g.turn=ordered[0].from;
 }
-export function newGame(mode,players,levels,previous){const {n,teams}=modes[mode];const ps=Array.from({length:n},(_,i)=>({name:players[i]?.name||`Bot ${i+1}`,bot:!players[i]||!!players[i].bot,hand:[]}));const continuing=previous&&previous.done&&previous.matchWinner===null;const lv=continuing?previous.levels.slice():levels?.slice()||Array(teams).fill(2),levelTeam=continuing?previous.winner:0,level=lv[levelTeam];deck(n).forEach((id,i)=>ps[i%n].hand.push(id));const g={mode,n,teams,players:ps,levels:lv,level,levelTeam,aAttempts:continuing?previous.aAttempts.slice():Array(teams).fill(0),turn:continuing?previous.finish[0]:randomInt(n),turnId:previous?previous.turnId+1:1,last:null,passed:[],finish:[],done:false,winner:null,matchWinner:null,events:[],tribute:[]};if(continuing)applyTribute(g,previous);return g;}
+export function newGame(mode,players,levels,previous){const {n,teams}=modes[mode];const ps=Array.from({length:n},(_,i)=>({name:players[i]?.name||`Bot ${i+1}`,bot:!players[i]||!!players[i].bot,hand:[]}));const continuing=previous&&previous.done&&previous.matchWinner===null;const lv=continuing?previous.levels.slice():levels?.slice()||Array(teams).fill(2),levelTeam=continuing?previous.winner:0,level=lv[levelTeam];deck(n).forEach((id,i)=>ps[i%n].hand.push(id));const g={mode,n,teams,players:ps,levels:lv,level,levelTeam,aAttempts:continuing?previous.aAttempts.slice():Array(teams).fill(0),turn:continuing?previous.finish[0]:randomInt(n),turnId:previous?previous.turnId+1:1,last:null,passed:[],finish:[],done:false,winner:null,matchWinner:null,events:[],history:[],tribute:[]};if(continuing)applyTribute(g,previous);return g;}
 const active=(g,i)=>g.players[i].hand.length>0;
 function next(g,i){for(let k=1;k<=g.n;k++){let j=(i+k)%g.n;if(active(g,j))return j}return i}
 function lead(g){const i=g.last.seat;if(active(g,i))return i;for(let k=1;k<g.n;k++){let j=(i+k)%g.n;if(active(g,j)&&j%g.teams===i%g.teams)return j}return next(g,i)}
@@ -48,10 +48,44 @@ export function score(g){const remaining=g.players.map((_,i)=>i).filter(i=>!g.fi
  if(!atA)g.levels[team]=Math.min(14,g.levels[team]+bump);
 }
 export function move(g,seat,ids,turnId){if(g.done||seat!==g.turn||turnId!==g.turnId||!Array.isArray(ids)||ids.length>15||new Set(ids).size!==ids.length)return false;let p=g.players[seat];if(ids.some(id=>!Number.isInteger(id)||!p.hand.includes(id)))return false;if(!ids.length){if(!g.last)return false;g.passed.push(seat);g.events.push({seat,ids:[]});}else{const shape=legal(ids,g.last?.shape,g.level,g.n/2);if(!shape)return false;p.hand=p.hand.filter(id=>!ids.includes(id));g.last={seat,ids:[...ids],shape};g.passed=[];g.events.push({seat,ids:[...ids]});if(!p.hand.length)g.finish.push(seat);score(g)}
- g.events=g.events.slice(-6);g.turnId++;if(!g.done){const contenders=g.players.map((_,i)=>i).filter(i=>active(g,i)&&i!==g.last?.seat);if(g.last&&contenders.every(i=>g.passed.includes(i))){g.turn=lead(g);g.last=null;g.passed=[]}else g.turn=next(g,seat)}return true;}
-export function suggest(g,seat,difficulty='medium'){const hand=g.players[seat].hand.slice().sort((a,b)=>strength(cardOf(a).r,g.level)-strength(cardOf(b).r,g.level)),last=g.last?.shape,groups=new Map();for(const id of hand){const r=cardOf(id).r; if(!groups.has(r))groups.set(r,[]);groups.get(r).push(id)}const options=[];for(const group of groups.values())for(let n=1;n<=group.length&&n<=15;n++)options.push(group.slice(0,n));const jokers=hand.filter(id=>cardOf(id).r>=15);if(jokers.length===g.n)options.push(jokers);for(const a of groups.values())if(a.length>=3)for(const b of groups.values())if(a!==b&&b.length>=2)options.push([...a.slice(0,3),...b.slice(0,2)]);
- for(const [len,count] of [[5,1],[3,2],[2,3]])for(let start=1;start+len-1<=14;start++){const rs=Array.from({length:len},(_,i)=>start+i===1?14:start+i),gs=rs.map(r=>groups.get(r)||[]);if(gs.every(x=>x.length>=count)){options.push(gs.flatMap(x=>x.slice(0,count)));if(count===1)for(let s=0;s<4;s++){const suited=gs.map(x=>x.find(id=>cardOf(id).s===s));if(suited.every(x=>x!==undefined))options.push(suited)}}}
- const valid=options.map(ids=>({ids,p:legal(ids,last,g.level,g.n/2)})).filter(x=>x.p);if(!valid.length)return [];if(difficulty==='easy'){const simple=valid.filter(x=>x.p.power===0&&['single','pair','triple'].includes(x.p.type));const pool=simple.length?simple:valid;pool.sort((a,b)=>a.p.power-b.p.power||a.p.key-b.p.key);return pool[0].ids;}if(last&&g.last.seat%g.teams===seat%g.teams&&g.players[seat].hand.length>6)return [];if(difficulty==='hard'){const cost=x=>{if(x.ids.length===hand.length)return -10000;const split=x.ids.reduce((v,id)=>v+(groups.get(cardOf(id).r)?.length>=4?1:0),0);return (last?0:-x.ids.length*6)+x.p.power*5+x.p.key*.2+split*3;};valid.sort((a,b)=>cost(a)-cost(b));return valid[0].ids;}valid.sort((a,b)=>last?a.p.power-b.p.power||a.p.key-b.p.key:b.ids.length-a.ids.length||a.p.power-b.p.power||a.p.key-b.p.key);return valid[0].ids;}
+ g.history?.push(g.events.at(-1));g.events=g.events.slice(-6);g.turnId++;if(!g.done){const contenders=g.players.map((_,i)=>i).filter(i=>active(g,i)&&i!==g.last?.seat);if(g.last&&contenders.every(i=>g.passed.includes(i))){g.turn=lead(g);g.last=null;g.passed=[]}else g.turn=next(g,seat)}return true;}
+// Candidate construction uses only the acting hand; strategy observes counts and public plays.
+export function suggest(g,seat,difficulty='medium'){
+ const hand=g.players[seat].hand.slice(), level=g.level,last=g.last?.shape, decks=g.n/2, groups=new Map(), wilds=hand.filter(id=>wild(cardOf(id),level)), ordinary=hand.filter(id=>!wilds.includes(id));
+ for(const id of ordinary){const r=cardOf(id).r;if(!groups.has(r))groups.set(r,[]);groups.get(r).push(id)}
+ const options=new Map(), add=ids=>{if(!ids.length||ids.length>15||new Set(ids).size!==ids.length)return;const key=ids.slice().sort((a,b)=>a-b).join(',');if(!options.has(key))options.set(key,ids)};
+ for(const id of hand)add([id]);
+ // A hard player considers alternate cards of the same rank to preserve suited runs.
+ const suitCache=new Map();const suitedValue=id=>{if(suitCache.has(id))return suitCache.get(id);const c=cardOf(id);if(c.r>14)return 0;let value=0;for(let start=Math.max(1,c.r-4);start<=Math.min(c.r,10);start++){let ranks=Array.from({length:5},(_,i)=>start+i===1?14:start+i);let available=ranks.filter(r=>ordinary.some(x=>cardOf(x).s===c.s&&cardOf(x).r===r)).length;if(available>=3)value+=available-2;}suitCache.set(id,value);return value;};
+ function pattern(spec,suit=null,variant=0){const ids=[];let need=0;for(const [r,n] of spec){const pool=(groups.get(r)||[]).filter(id=>suit===null||cardOf(id).s===suit);if(variant===1)pool.reverse();if(variant===2)pool.sort((a,b)=>suitedValue(a)-suitedValue(b));ids.push(...pool.slice(0,n));const deficit=Math.max(0,n-pool.length);if(deficit&&r>=15)return;need+=deficit}if(need<=wilds.length)add([...ids,...wilds.slice(0,need)]);}
+ for(let r=2;r<=16;r++){const size=(groups.get(r)||[]).length;for(let n=2;n<=Math.min(r>=15?3:15,size+wilds.length);n++)pattern([[r,n]]);}
+ for(let a=2;a<=14;a++)for(let b=2;b<=16;b++)if(a!==b){pattern([[a,3],[b,2]]);if(difficulty==='hard')pattern([[a,3],[b,2]],null,2);}
+ for(const [len,count] of [[5,1],[3,2],[2,3]])for(let start=1;start+len-1<=14;start++){const spec=Array.from({length:len},(_,i)=>[start+i===1?14:start+i,count]);pattern(spec);if(difficulty==='hard'){pattern(spec,null,1);pattern(spec,null,2);}if(count===1)for(let suit=0;suit<4;suit++)pattern(spec,suit);}
+ const jokers=hand.filter(id=>cardOf(id).r>=15);if(jokers.length===g.n)add(jokers);
+ const valid=[...options.values()].map(ids=>({ids,p:legal(ids,last,level,decks)})).filter(x=>x.p);
+ if(!valid.length)return [];const finish=valid.find(x=>x.ids.length===hand.length);if(finish)return finish.ids;
+ const count=i=>g.players[i].count??g.players[i].hand.length;
+ const ally=i=>i%g.teams===seat%g.teams;
+ const enemies=g.players.map((_,i)=>i).filter(i=>!ally(i)&&count(i)>0), danger=Math.min(99,...enemies.map(count));
+ const mateMin=Math.min(99,...g.players.map((_,i)=>i).filter(i=>i!==seat&&ally(i)&&count(i)>0).map(count));
+ const partnerLead=last&&ally(g.last.seat), threat=danger<=5;
+ if(partnerLead&&(difficulty!=='easy'||g.last.shape.key>=10||count(g.last.seat)<=4))return [];
+ const publicPlays=g.history??g.events??[], played=new Set(publicPlays.flatMap(e=>e.ids||[]));
+ const seenRank=r=>[...played].filter(id=>cardOf(id).r===r).length+hand.filter(id=>cardOf(id).r===r).length;
+ function cost(x){const {ids,p}=x;const used=new Map();for(const id of ids){const r=cardOf(id).r;used.set(r,(used.get(r)||0)+1)}
+  let split=0,isolated=0;for(const [r,n] of used){const total=hand.filter(id=>cardOf(id).r===r).length,remain=total-n;if(total>=4&&remain>0)split+=7;if(total>=2&&remain===1)isolated+=3;}
+  const w=ids.filter(id=>wilds.includes(id)).length, bomb=p.power>0;
+  let v=-(last?1.5:6)*ids.length + p.key*(last?.power?0.25:0.45)+split+isolated+w*4+(bomb?23+p.power*1.5:0);
+  if(difficulty==='easy')return -ids.length*(last?2:7)+p.key*.65+split*.65+w*2+(bomb?24+p.power:0);
+  if(threat&&!partnerLead){if(last){v-=bomb?danger<=2?36:18:5;v-=p.key*(danger<=2?.9:.3)}else if(enemies.some(i=>count(i)===ids.length))v+=13;}
+  if(!last&&mateMin<=3&&ids.length===mateMin)v-=7;
+  if(difficulty==='hard'){const remaining=hand.filter(id=>!ids.includes(id));const counts=new Map();for(const id of remaining){const r=cardOf(id).r;counts.set(r,(counts.get(r)||0)+1)}let singles=[...counts.values()].filter(n=>n===1).length;v+=singles*1.8+counts.size*.5;v+=split*.8+w*2;if(!bomb)v+=ids.reduce((total,id)=>total+suitedValue(id)*.3,0);if(last&&p.type==='single'&&p.key<15&&seenRank(cardOf(ids[0]).r)>=decks*4-1)v-=2;if(!last&&threat&&ids.length===danger)v+=8;}
+  return v;
+ }
+ valid.sort((a,b)=>cost(a)-cost(b)||b.ids.length-a.ids.length||a.p.key-b.p.key);
+ const best=valid[0];if(last&&best.p.power&&!threat&&hand.length>best.ids.length+3&&difficulty!=='easy')return [];
+ return best.ids;
+}
 export function view(g,seat){return {mode:g.mode,n:g.n,teams:g.teams,level:g.level,levels:g.levels,turn:g.turn,turnId:g.turnId,last:g.last,finish:g.finish,done:g.done,winner:g.winner,matchWinner:g.matchWinner,tribute:g.tribute,events:g.events,seat,hand:g.players[seat].hand.slice(),players:g.players.map((p,i)=>({name:p.name,bot:p.bot,count:p.hand.length,team:i%g.teams}))}}
 
 // Preserve the user's local card order as public game updates arrive.

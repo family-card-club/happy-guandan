@@ -1,9 +1,9 @@
 {
   "name": "happy-guandan-p2p",
-  "version": "0.5.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/engine.test.mjs && node --test tests/security.test.mjs && node --experimental-vm-modules --test tests/app.test.mjs"
+    "test": "node tests/engine.test.mjs && node --test tests/security.test.mjs && node --experimental-vm-modules --test tests/app.test.mjs && node --test tests/signal.test.mjs"
   }
 }
