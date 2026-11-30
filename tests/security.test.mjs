@@ -10,7 +10,24 @@ test('SDP structural rejects unsupported media, codecs, transport, relay and res
  assert.equal(validateSDP(data),data);assert.equal(validateSDP(data+audio),data+audio);
  for(const bad of [data+audio.replace('opus/48000/2','PCMU/8000'),data+audio.replace('111\r\n','111 0\r\n'),data+audio+'m=video 9 UDP/TLS/RTP/SAVPF 96\r\n',data+data, data.replace('UDP/DTLS/SCTP','TCP/DTLS/SCTP'),data+'a=candidate:1 1 UDP 123 192.0.2.1 10000 typ relay\r\n',data+'a=candidate:1 1 UDP 123 192.0.2.1 65536 typ host\r\n',data+'a=x:'+ 'x'.repeat(1025)+'\r\n',data+'a=crypto:1 bad\r\n',data.replace('sha-256','sha-1'),data+fp.replaceAll('AB','CD'),data+'a=x\r\n'.repeat(200)])assert.throws(()=>validateSDP(bad));
 });
-test('invitation exact envelope, wrong direction, expiration, malformed base64 and size',()=>{let o={v:2,kind:'offer',token:randomToken(),expires:Date.now()+10000,sdp:data};assert.deepEqual(decode(encode(o),'offer'),o);for(const x of [{...o,token:'a'.repeat(63)},{...o,expires:Date.now()-1},{...o,expires:Date.now()+1200001},{...o,extra:1},{...o,sdp:data+'m=video 9 UDP/TLS/RTP/SAVPF 96\r\n'}])assert.throws(()=>decode(encode(x),'offer'));assert.throws(()=>decode(encode(o),'answer'));assert.throws(()=>decode('GD2.****','offer'));assert.throws(()=>decode('GD2.'+'a'.repeat(48001),'offer'));});
+test('invitation exact envelope, wrong direction, expiration, malformed base64 and size',t=>{
+ const now=1700000000000;
+ t.mock.method(Date,'now',()=>now);
+ const o={v:2,kind:'offer',token:randomToken(),expires:now+10000,sdp:data};
+ assert.deepEqual(decode(encode(o),'offer'),o);
+ const cases=[
+  ['short token',{...o,token:'a'.repeat(63)}],
+  ['expired invitation',{...o,expires:now-1}],
+  ['over maximum lifetime',{...o,expires:now+1200001}],
+  ['unexpected field',{...o,extra:1}],
+  ['video SDP',{...o,sdp:data+'m=video 9 UDP/TLS/RTP/SAVPF 96\r\n'}]
+ ];
+ for(const [label,x] of cases)assert.throws(()=>decode(encode(x),'offer'),undefined,label);
+ assert.deepEqual(decode(encode({...o,expires:now+1200000}),'offer'),{...o,expires:now+1200000});
+ assert.throws(()=>decode(encode(o),'answer'),undefined,'wrong direction');
+ assert.throws(()=>decode('GD2.****','offer'),undefined,'invalid base64');
+ assert.throws(()=>decode('GD2.'+'a'.repeat(48001),'offer'),undefined,'oversized code');
+});
 test('strict guest and host schemas reject nested extra properties and malformed fields',()=>{let s=view(newGame('four',[]),0),wire=x=>JSON.stringify({type:'state',state:x});assert(hostMessage(wire(s)));for(const bad of [{...s,hand:[999]},{...s,extra:1},{...s,mode:'six'},{...s,finish:[0,0]},{...s,turnId:-1},{...s,players:[...s.players.slice(0,3),{...s.players[3],hand:[1]}]},{...s,tribute:[{from:0,to:1,give:1,back:1}]}])assert.equal(hostMessage(wire(bad)),null);assert.equal(hostMessage(JSON.stringify({type:'lobby',mode:'four',players:[]})),null);assert.equal(guestMessage('{"type":"move","ids":[1],"turnId":1,"__proto__":{}}'),null);});
 test('bounded protocol fuzz corpus never throws or accepts junk',()=>{let seed=12345;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);for(let i=0;i<5000;i++){let x=String.fromCharCode(...Array.from({length:Math.floor(rand()*150)},()=>Math.floor(rand()*256)));assert.doesNotThrow(()=>{assert.equal(guestMessage(x),null);assert.equal(hostMessage(x),null);try{decode(x,'offer');assert.fail('unexpected decode')}catch(e){if(e.code==='ERR_ASSERTION')throw e}})}for(const x of [null,0,true,[],{}, {type:'state',state:null},{type:'state',state:[]},{type:'hello',token:randomToken(),name:[]},JSON.parse('{"__proto__":{"admin":true}}')]){assert.equal(guestMessage(JSON.stringify(x)),null);assert.equal(hostMessage(JSON.stringify(x)),null)}});
 test('flood and handler error fail closed, backpressure blocks send',()=>{let c={},n=0,bad=0;guard(c,()=>n++,()=>bad++,3);for(let i=0;i<10;i++)c.onmessage({data:'x'});assert.equal(n,3);assert.equal(bad,1);c={};guard(c,()=>{throw Error('bad')},()=>bad++);c.onmessage({data:'x'});c.onmessage({data:'x'});assert.equal(bad,2);assert(!send({readyState:'open',bufferedAmount:128001,send:()=>assert.fail()},{}));assert(!send({readyState:'closed'},{}));assert(!send({readyState:'open',bufferedAmount:0,send:()=>assert.fail()}, {data:'x'.repeat(24001)}));});
